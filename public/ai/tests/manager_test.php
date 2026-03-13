@@ -429,6 +429,124 @@ final class manager_test extends \advanced_testcase {
     }
 
     /**
+     * Test process_action with a specific provider instance.
+     */
+    public function test_process_action_with_specific_provider(): void {
+        $this->resetAfterTest();
+        global $DB;
+
+        $provider1 = new \aiprovider_openai\provider(
+            enabled: true,
+            name: 'dummy1',
+            config: json_encode(['apikey' => 'goeshere']),
+            id: 1,
+        );
+
+        $provider2 = new \aiprovider_openai\provider(
+            enabled: true,
+            name: 'dummy2',
+            config: json_encode(['apikey' => 'goeshere']),
+            id: 2,
+        );
+
+        $managermock = $this->getMockBuilder(manager::class)
+            ->setConstructorArgs([$DB])
+            ->onlyMethods(['call_action_provider', 'get_providers_for_actions'])
+            ->getMock();
+
+        $expectedresult = new aiactions\responses\response_generate_image(
+            success: true,
+        );
+
+        $managermock->expects($this->once())
+            ->method('get_providers_for_actions')
+            ->with([generate_image::class], true)
+            ->willReturn([generate_image::class => [$provider1, $provider2]]);
+
+        $managermock->expects($this->once())
+            ->method('call_action_provider')
+            ->willReturnCallback(function ($provider, $action) use ($provider2, $expectedresult) {
+                $this->assertSame($provider2->id, $provider->id);
+                $this->assertInstanceOf(generate_image::class, $action);
+                return $expectedresult;
+            });
+
+        $action = new generate_image(
+            contextid: 1,
+            userid: 1,
+            prompttext: 'This is a test prompt',
+            quality: 'hd',
+            aspectratio: 'square',
+            numimages: 1,
+            style: 'vivid',
+        );
+
+        $result = $managermock->process_action($action, $provider2->id);
+        $this->assertEquals($expectedresult, $result);
+    }
+
+    /**
+     * Test process_action with a specific provider does not fall back.
+     */
+    public function test_process_action_with_specific_provider_does_not_fallback(): void {
+        $this->resetAfterTest();
+        global $DB;
+
+        $provider1 = new \aiprovider_openai\provider(
+            enabled: true,
+            name: 'dummy1',
+            config: json_encode(['apikey' => 'goeshere']),
+            id: 1,
+        );
+
+        $provider2 = new \aiprovider_openai\provider(
+            enabled: true,
+            name: 'dummy2',
+            config: json_encode(['apikey' => 'goeshere']),
+            id: 2,
+        );
+
+        $managermock = $this->getMockBuilder(manager::class)
+            ->setConstructorArgs([$DB])
+            ->onlyMethods(['call_action_provider', 'get_providers_for_actions'])
+            ->getMock();
+
+        $failedresult = new aiactions\responses\response_generate_image(
+            success: false,
+            errorcode: 500,
+            error: get_string('error:500', 'core_ai'),
+            errormessage: get_string('error:defaultmessage', 'core_ai'),
+        );
+
+        $managermock->expects($this->once())
+            ->method('get_providers_for_actions')
+            ->with([generate_image::class], true)
+            ->willReturn([generate_image::class => [$provider1, $provider2]]);
+
+        $managermock->expects($this->once())
+            ->method('call_action_provider')
+            ->willReturnCallback(function ($provider, $action) use ($provider1, $failedresult) {
+                $this->assertSame($provider1->id, $provider->id);
+                $this->assertInstanceOf(generate_image::class, $action);
+                return $failedresult;
+            });
+
+        $action = new generate_image(
+            contextid: 1,
+            userid: 1,
+            prompttext: 'This is a test prompt',
+            quality: 'hd',
+            aspectratio: 'square',
+            numimages: 1,
+            style: 'vivid',
+        );
+
+        $result = $managermock->process_action($action, $provider1->id);
+        $this->assertSame($failedresult, $result);
+        $this->assertFalse($result->get_success());
+    }
+
+    /**
      * Test set_user_policy.
      */
     public function test_set_user_policy(): void {

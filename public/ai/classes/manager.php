@@ -122,15 +122,26 @@ class manager {
      * This is the entry point for processing an action.
      *
      * @param base $action The action to process. Action must be configured.
+     * @param int|null $providerid Optional provider instance ID to target. When specified,
+     *     the action will not fall back to any other provider.
      * @return responses\response_base The result of the action.
      */
-    public function process_action(base $action): responses\response_base {
+    public function process_action(base $action, ?int $providerid = null): responses\response_base {
         // Get the action response_base name.
         $actionname = $action::class;
         $responseclassname = 'core_ai\\aiactions\\responses\\response_' . $action->get_basename();
 
         // Get the providers that support the action.
         $providers = $this->get_providers_for_actions([$actionname], true);
+        if ($providerid !== null) {
+            $filteredproviders = [];
+            foreach ($providers[$actionname] as $provider) {
+                if ($provider->id === $providerid) {
+                    $filteredproviders[] = $provider;
+                }
+            }
+            $providers[$actionname] = $filteredproviders;
+        }
 
         // Loop through the providers and process the action.
         foreach ($providers[$actionname] as $provider) {
